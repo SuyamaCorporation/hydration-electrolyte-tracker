@@ -1,0 +1,333 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>水分 & 電解質 摂取 バランス トラッカー</title>
+<script src="https://cdn.tailwindcss.com"></script>
+<style>
+  body { font-family: 'Hiragino Sans', 'Meiryo', sans-serif; }
+  .gauge-fill { transition: width 0.6s cubic-bezier(.4,0,.2,1); }
+  .drop-anim { transition: all 0.3s ease; }
+  @keyframes ripple { 0%{transform:scale(1);opacity:0.8} 100%{transform:scale(1.8);opacity:0} }
+  .ripple { animation: ripple 0.5s ease-out; }
+  @keyframes fadeUp { from{opacity:0;transform:translateY(10px)} to{opacity:1;transform:translateY(0)} }
+  .fade-up { animation: fadeUp 0.3s ease; }
+  .drink-btn:focus { outline: 2px solid #3b82f6; outline-offset: 2px; }
+</style>
+</head>
+<body class="bg-blue-50 min-h-screen">
+
+<div class="max-w-xl mx-auto px-4 py-6">
+  <!-- Header -->
+  <header class="text-center mb-6">
+    <div class="text-5xl mb-1">💧</div>
+    <h1 class="text-2xl font-bold text-blue-800">水分 & 電解質 トラッカー</h1>
+    <p class="text-blue-500 text-sm">今日の必要量を把握して健康を守る</p>
+  </header>
+
+  <!-- Settings Panel -->
+  <section class="bg-white rounded-2xl shadow p-5 mb-5" aria-label="基本設定">
+    <h2 class="font-bold text-blue-800 mb-4">📊 1日の必要量を算出</h2>
+    <div class="grid grid-cols-3 gap-3 mb-4">
+      <div>
+        <label for="weight" class="block text-xs font-medium text-gray-600 mb-1">体重 (kg)</label>
+        <input type="number" id="weight" min="30" max="200" value="65" class="w-full border rounded-lg px-2 py-2 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-blue-400" oninput="calcTarget()">
+      </div>
+      <div>
+        <label for="exercise" class="block text-xs font-medium text-gray-600 mb-1">運動量</label>
+        <select id="exercise" class="w-full border rounded-lg px-2 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400 text-sm" onchange="calcTarget()">
+          <option value="0">なし</option>
+          <option value="300">軽め (30分)</option>
+          <option value="500" selected>中程度 (1h)</option>
+          <option value="800">激しい (2h)</option>
+        </select>
+      </div>
+      <div>
+        <label for="temp" class="block text-xs font-medium text-gray-600 mb-1">気温 (°C)</label>
+        <input type="number" id="temp" min="-10" max="50" value="28" class="w-full border rounded-lg px-2 py-2 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-blue-400" oninput="calcTarget()">
+      </div>
+    </div>
+    <div class="bg-blue-50 rounded-xl p-3 text-center">
+      <div class="text-sm text-blue-600">本日の目標摂取量</div>
+      <div class="text-3xl font-bold text-blue-800 mt-1"><span id="target-amount">2800</span> <span class="text-lg font-normal">ml</span></div>
+      <div class="text-xs text-blue-400 mt-1" id="calc-breakdown"></div>
+    </div>
+  </section>
+
+  <!-- Progress Gauge -->
+  <section class="bg-white rounded-2xl shadow p-5 mb-5" aria-label="進捗ゲージ">
+    <div class="flex justify-between items-center mb-2">
+      <h2 class="font-bold text-blue-800">今日の進捗</h2>
+      <div class="text-right">
+        <span class="text-2xl font-bold text-blue-600" id="current-amount">0</span>
+        <span class="text-sm text-gray-500"> / <span id="gauge-target">2800</span>ml</span>
+      </div>
+    </div>
+    <div class="w-full bg-gray-100 rounded-full h-8 overflow-hidden" role="progressbar" aria-valuemin="0" aria-valuemax="100" id="gauge-bar" aria-label="水分摂取進捗">
+      <div id="gauge-fill" class="gauge-fill h-full rounded-full flex items-center justify-end pr-3 bg-gradient-to-r from-blue-400 to-cyan-400" style="width:0%">
+        <span class="text-white text-sm font-bold" id="gauge-pct">0%</span>
+      </div>
+    </div>
+    <div class="flex justify-between text-xs text-gray-400 mt-1">
+      <span>0ml</span><span id="half-label">1400ml</span><span id="target-label">2800ml</span>
+    </div>
+  </section>
+
+  <!-- Drink Input -->
+  <section class="bg-white rounded-2xl shadow p-5 mb-5" aria-label="飲料入力">
+    <h2 class="font-bold text-blue-800 mb-4">飲料を記録</h2>
+    <div class="grid grid-cols-2 gap-3 mb-4">
+      <div>
+        <label for="drink-type" class="block text-xs font-medium text-gray-600 mb-1">飲料の種類</label>
+        <select id="drink-type" class="w-full border rounded-lg px-3 py-2 focus:outline-none focus:ring-2 focus:ring-blue-400">
+          <option value="water">💧 水</option>
+          <option value="sports">⚡ スポーツ飲料</option>
+          <option value="coffee">☕ コーヒー</option>
+          <option value="tea">🍵 お茶</option>
+          <option value="juice">🥤 ジュース</option>
+          <option value="milk">🥛 牛乳</option>
+        </select>
+      </div>
+      <div>
+        <label for="drink-amount" class="block text-xs font-medium text-gray-600 mb-1">量 (ml)</label>
+        <input type="number" id="drink-amount" min="1" max="2000" value="200" class="w-full border rounded-lg px-3 py-2 text-center font-bold text-lg focus:outline-none focus:ring-2 focus:ring-blue-400">
+      </div>
+    </div>
+    <div class="flex gap-2 mb-4">
+      <span class="text-xs text-gray-500">クイック:</span>
+      <button onclick="setAmount(150)" class="drink-btn text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-lg hover:bg-blue-200 transition-colors" aria-label="150ml">150ml</button>
+      <button onclick="setAmount(200)" class="drink-btn text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-lg hover:bg-blue-200 transition-colors" aria-label="200ml">200ml</button>
+      <button onclick="setAmount(350)" class="drink-btn text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-lg hover:bg-blue-200 transition-colors" aria-label="350ml缶">350ml缶</button>
+      <button onclick="setAmount(500)" class="drink-btn text-xs bg-blue-100 text-blue-700 px-2 py-1 rounded-lg hover:bg-blue-200 transition-colors" aria-label="500mlボトル">500ml</button>
+    </div>
+    <button onclick="addDrink()" class="w-full bg-blue-500 hover:bg-blue-600 text-white font-bold py-3 rounded-xl transition-colors focus:outline-none focus:ring-2 focus:ring-blue-400" aria-label="飲料を記録する">
+      💧 記録する
+    </button>
+    <div id="add-msg" class="hidden text-center text-blue-600 font-medium mt-2 fade-up"></div>
+  </section>
+
+  <!-- Time Distribution -->
+  <section class="bg-white rounded-2xl shadow p-5 mb-5" aria-label="時間分布">
+    <h2 class="font-bold text-blue-800 mb-4">⏰ 時間帯別摂取量</h2>
+    <div id="time-chart" class="flex items-end gap-0.5 h-24" role="img" aria-label="時間帯別摂取量グラフ"></div>
+    <div class="flex justify-between text-xs text-gray-400 mt-1">
+      <span>0時</span><span>6時</span><span>12時</span><span>18時</span><span>24時</span>
+    </div>
+  </section>
+
+  <!-- Drink Type Breakdown -->
+  <section class="bg-white rounded-2xl shadow p-5 mb-5" aria-label="飲料別集計">
+    <h2 class="font-bold text-blue-800 mb-4">🥤 飲料別内訳</h2>
+    <div id="type-breakdown" class="space-y-2"></div>
+  </section>
+
+  <!-- Dehydration Checklist -->
+  <section class="bg-amber-50 border border-amber-200 rounded-2xl p-5 mb-5" aria-label="脱水サインチェック">
+    <h2 class="font-bold text-amber-800 mb-4">⚠️ 脱水サインチェックリスト</h2>
+    <div class="space-y-2" id="dehydration-list">
+      <label class="flex items-center gap-3 cursor-pointer" role="checkbox">
+        <input type="checkbox" class="w-4 h-4 accent-amber-500" aria-label="口が乾く">
+        <span class="text-sm text-gray-700">口・喉が渇く</span>
+      </label>
+      <label class="flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 accent-amber-500" aria-label="尿の色が濃い">
+        <span class="text-sm text-gray-700">尿の色が濃い（黄色〜茶色）</span>
+      </label>
+      <label class="flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 accent-amber-500" aria-label="頭痛がある">
+        <span class="text-sm text-gray-700">頭痛・めまいがある</span>
+      </label>
+      <label class="flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 accent-amber-500" aria-label="疲れやすい">
+        <span class="text-sm text-gray-700">疲れやすい・集中力が落ちた</span>
+      </label>
+      <label class="flex items-center gap-3 cursor-pointer">
+        <input type="checkbox" class="w-4 h-4 accent-amber-500" aria-label="皮膚の張りが弱い">
+        <span class="text-sm text-gray-700">皮膚をつまんで戻りが遅い</span>
+      </label>
+    </div>
+    <div id="dehy-warning" class="hidden mt-3 bg-red-100 border border-red-300 rounded-lg p-3 text-red-700 text-sm font-medium">
+      ⚠️ 脱水の可能性があります。すぐに水分補給し、症状が続く場合は医療機関へ。
+    </div>
+  </section>
+
+  <!-- Log -->
+  <section class="bg-white rounded-2xl shadow p-5" aria-label="摂取ログ">
+    <div class="flex justify-between items-center mb-4">
+      <h2 class="font-bold text-blue-800">📋 今日の記録</h2>
+      <button onclick="clearLog()" class="text-xs text-red-400 hover:text-red-600 transition-colors focus:outline-none focus:ring-2 focus:ring-red-300 rounded px-2 py-1" aria-label="今日の記録をリセット">リセット</button>
+    </div>
+    <div id="drink-log" class="space-y-2 max-h-48 overflow-y-auto"></div>
+    <div id="empty-log" class="text-gray-300 text-center py-6 text-sm">まだ記録がありません</div>
+  </section>
+</div>
+
+<script>
+const STORAGE_KEY = 'hydration-tracker-v1';
+const DRINK_INFO = {
+  water:  { label: '水',            emoji: '💧', color: 'bg-blue-400',   hydration: 1.0 },
+  sports: { label: 'スポーツ飲料',  emoji: '⚡', color: 'bg-yellow-400', hydration: 1.0 },
+  coffee: { label: 'コーヒー',      emoji: '☕', color: 'bg-amber-700',  hydration: 0.8 },
+  tea:    { label: 'お茶',          emoji: '🍵', color: 'bg-green-500',  hydration: 0.9 },
+  juice:  { label: 'ジュース',      emoji: '🥤', color: 'bg-orange-400', hydration: 0.9 },
+  milk:   { label: '牛乳',          emoji: '🥛', color: 'bg-gray-200',   hydration: 0.9 },
+};
+
+let state = { target: 2800, logs: [] };
+
+function loadState() {
+  try {
+    const today = new Date().toISOString().slice(0,10);
+    const raw = JSON.parse(localStorage.getItem(STORAGE_KEY));
+    if (raw && raw.date === today) {
+      state.logs = raw.logs || [];
+    } else {
+      state.logs = [];
+    }
+  } catch { state.logs = []; }
+}
+function saveState() {
+  const today = new Date().toISOString().slice(0,10);
+  localStorage.setItem(STORAGE_KEY, JSON.stringify({ date: today, logs: state.logs }));
+}
+
+function calcTarget() {
+  const w = parseFloat(document.getElementById('weight').value) || 65;
+  const ex = parseInt(document.getElementById('exercise').value) || 0;
+  const t = parseFloat(document.getElementById('temp').value) || 20;
+  const base = w * 35;
+  const tempExtra = t > 25 ? (t - 25) * 50 : 0;
+  const total = Math.round(base + ex + tempExtra);
+  state.target = total;
+  document.getElementById('target-amount').textContent = total;
+  document.getElementById('gauge-target').textContent = total;
+  document.getElementById('half-label').textContent = Math.round(total/2) + 'ml';
+  document.getElementById('target-label').textContent = total + 'ml';
+  document.getElementById('calc-breakdown').textContent = `基礎 ${Math.round(base)}ml + 運動 ${ex}ml + 暑さ ${Math.round(tempExtra)}ml`;
+  document.getElementById('gauge-bar').setAttribute('aria-valuemax', total);
+  updateGauge();
+}
+
+function setAmount(v) { document.getElementById('drink-amount').value = v; }
+
+function addDrink() {
+  const type = document.getElementById('drink-type').value;
+  const ml = parseInt(document.getElementById('drink-amount').value) || 0;
+  if (ml <= 0) { alert('量を入力してください'); return; }
+  const now = new Date();
+  state.logs.push({ type, ml, time: now.toTimeString().slice(0,5), hour: now.getHours() });
+  saveState();
+  const info = DRINK_INFO[type];
+  const msg = document.getElementById('add-msg');
+  msg.textContent = `${info.emoji} ${info.label} ${ml}ml を記録！`;
+  msg.classList.remove('hidden');
+  setTimeout(() => msg.classList.add('hidden'), 1800);
+  updateAll();
+}
+
+function totalHydration() {
+  return state.logs.reduce((s,l) => s + Math.round(l.ml * DRINK_INFO[l.type].hydration), 0);
+}
+
+function updateGauge() {
+  const cur = totalHydration();
+  const pct = Math.min(100, Math.round(cur / state.target * 100));
+  document.getElementById('current-amount').textContent = cur;
+  document.getElementById('gauge-fill').style.width = pct + '%';
+  document.getElementById('gauge-pct').textContent = pct + '%';
+  document.getElementById('gauge-bar').setAttribute('aria-valuenow', pct);
+  const fill = document.getElementById('gauge-fill');
+  if (pct >= 100) fill.className = 'gauge-fill h-full rounded-full flex items-center justify-end pr-3 bg-gradient-to-r from-green-400 to-emerald-500';
+  else if (pct >= 60) fill.className = 'gauge-fill h-full rounded-full flex items-center justify-end pr-3 bg-gradient-to-r from-blue-400 to-cyan-400';
+  else fill.className = 'gauge-fill h-full rounded-full flex items-center justify-end pr-3 bg-gradient-to-r from-blue-300 to-blue-400';
+}
+
+function updateTimeChart() {
+  const hourly = Array(24).fill(0);
+  state.logs.forEach(l => { hourly[l.hour] += l.ml; });
+  const max = Math.max(...hourly, 1);
+  const chart = document.getElementById('time-chart');
+  chart.innerHTML = hourly.map((v,h) => {
+    const ht = v ? Math.max(4, Math.round((v/max)*88)) : 2;
+    const col = v >= 400 ? '#22d3ee' : v >= 200 ? '#60a5fa' : v > 0 ? '#bfdbfe' : '#f3f4f6';
+    return `<div class="flex-1 rounded-t" style="height:${ht}px;background:${col};transition:height 0.4s" title="${h}時: ${v}ml" role="presentation" aria-label="${h}時 ${v}ml"></div>`;
+  }).join('');
+}
+
+function updateBreakdown() {
+  const totals = {};
+  state.logs.forEach(l => { totals[l.type] = (totals[l.type]||0) + l.ml; });
+  const grand = Object.values(totals).reduce((s,v)=>s+v,0);
+  const div = document.getElementById('type-breakdown');
+  if (!grand) { div.innerHTML = '<div class="text-gray-300 text-sm">まだ記録がありません</div>'; return; }
+  div.innerHTML = Object.entries(totals).sort((a,b)=>b[1]-a[1]).map(([type,ml]) => {
+    const info = DRINK_INFO[type];
+    const pct = Math.round(ml/grand*100);
+    return `<div>
+      <div class="flex justify-between text-sm mb-1">
+        <span>${info.emoji} ${info.label}</span>
+        <span class="font-medium">${ml}ml (${pct}%)</span>
+      </div>
+      <div class="w-full bg-gray-100 rounded-full h-2">
+        <div class="${info.color} h-2 rounded-full transition-all" style="width:${pct}%" role="presentation"></div>
+      </div>
+    </div>`;
+  }).join('');
+}
+
+function updateLog() {
+  const logDiv = document.getElementById('drink-log');
+  const empty = document.getElementById('empty-log');
+  if (!state.logs.length) { logDiv.innerHTML = ''; empty.classList.remove('hidden'); return; }
+  empty.classList.add('hidden');
+  logDiv.innerHTML = [...state.logs].reverse().map((l,i) => {
+    const info = DRINK_INFO[l.type];
+    return `<div class="flex items-center gap-3 py-2 border-b border-gray-100 last:border-0 fade-up">
+      <span class="text-lg">${info.emoji}</span>
+      <div class="flex-1">
+        <span class="text-sm font-medium text-gray-700">${info.label}</span>
+        <span class="text-xs text-gray-400 ml-2">${l.time}</span>
+      </div>
+      <span class="text-sm font-bold text-blue-600">${l.ml}ml</span>
+      <button onclick="removeLog(${state.logs.length-1-i})" class="text-gray-300 hover:text-red-400 transition-colors text-xs p-1 rounded focus:outline-none focus:ring-2 focus:ring-red-300" aria-label="削除">✕</button>
+    </div>`;
+  }).join('');
+}
+
+function removeLog(idx) {
+  state.logs.splice(idx,1);
+  saveState();
+  updateAll();
+}
+
+function clearLog() {
+  if (!confirm('今日の記録をリセットしますか？')) return;
+  state.logs = [];
+  saveState();
+  updateAll();
+}
+
+function updateAll() {
+  updateGauge();
+  updateTimeChart();
+  updateBreakdown();
+  updateLog();
+}
+
+// Dehydration checklist
+document.querySelectorAll('#dehydration-list input').forEach(cb => {
+  cb.addEventListener('change', () => {
+    const checked = document.querySelectorAll('#dehydration-list input:checked').length;
+    const warn = document.getElementById('dehy-warning');
+    if (checked >= 3) warn.classList.remove('hidden');
+    else warn.classList.add('hidden');
+  });
+});
+
+loadState();
+calcTarget();
+updateAll();
+</script>
+</body>
+</html>
